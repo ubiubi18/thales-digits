@@ -1,10 +1,8 @@
-"""One synthetic digit with the original Split-MLP model. No packages or downloads."""
+"""Encode one synthetic digit, then classify and recover it from the saved 98 bytes."""
 from hashlib import sha256
-from pathlib import Path
 from struct import unpack_from
 import sys
 
-MODEL = Path(__file__).parent / "models" / "MNIST-17-SplitMLP-L32.bin"
 DIGEST = "3d844e3e3d9bd798c2ad638971239b804131b96acee932744f303e1e2b0a314b"
 
 
@@ -36,7 +34,7 @@ def quantize(value, maximum):
     return min(maximum, max(0, (value + (1 << 19)) >> 20))
 
 
-# Layout for this 32-layer, two-coordinate model only. See state.cpp for all formats.
+# Layout for this 32-layer, two-coordinate model only.
 START = 32 + 16 * 2 + 16 * 4
 ROW = 392 + 8 + 16 * 16
 HEAD = START + 32 * 8 + 196 * ROW
@@ -67,16 +65,13 @@ def read(model, state):
 
 
 def main():
-    model = memoryview(MODEL.read_bytes())
+    if sys.stdin.isatty():
+        raise SystemExit("Pipe the seed-17 MNIST model to stdin. See README.md.")
+    model = memoryview(sys.stdin.buffer.read(283025))
     if sha256(model).hexdigest() != DIGEST:
         raise SystemExit("Unexpected model file")
     original = pack(seven())
     state = transform(model, original)
-    if sys.argv[1:] == ["--state"]:
-        sys.stdout.buffer.write(state)
-        return
-    if sys.argv[1:]:
-        raise SystemExit("Usage: python3 demo.py [--state]")
     label, recovered = read(model, state)
     if recovered != original:
         raise SystemExit("Reconstruction failed")
